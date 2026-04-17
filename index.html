@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Two-Player Smartboard Spelling Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700&display=swap');
+
+        :root {
+            --team1-color: #dbeafe;
+            --team1-dark: #3b82f6;
+            --team2-color: #dcfce7;
+            --team2-dark: #22c55e;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Nunito', sans-serif;
+            touch-action: none;
+            user-select: none;
+            overflow: hidden;
+            background-color: #f3f4f6;
+        }
+
+        h1, h2, h3, .font-display {
+            font-family: 'Fredoka One', cursive;
+        }
+
+        .screen {
+            display: none;
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        .screen.active {
+            display: flex;
+        }
+
+        #home-screen {
+           background-image: url('background.jpg'); background-size: cover; background-position: center; background-repeat: no-repeat;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1.5rem;
+        }
+
+        .menu-btn {
+            padding: 1.5rem 4rem;
+            font-size: 2.5rem;
+            border-radius: 100px;
+            background: white;
+            color: #333;
+            box-shadow: 0 10px 0 #ccc;
+            transition: transform 0.1s, box-shadow 0.1s;
+            cursor: pointer;
+            border: 4px solid #333;
+        }
+        .menu-btn:active {
+            transform: translateY(10px);
+            box-shadow: 0 0 0 #ccc;
+        }
+
+        #game-screen {
+            flex-direction: column;
+            position: relative;
+        }
+        
+        .teacher-bar {
+            height: 70px;
+            background: #333;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 2rem;
+            z-index: 40;
+        }
+
+        .play-area {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 70px);
+            position: relative;
+        }
+
+        .team-side {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            transition: opacity 0.3s;
+        }
+        .team-side.team1 { background-color: var(--team1-color); border-right: 2px solid #333; }
+        .team-side.team2 { background-color: var(--team2-color); border-left: 2px solid #333; }
+
+        .team-side.disabled {
+            pointer-events: none;
+            filter: grayscale(0.5);
+            opacity: 0.7;
+        }
+
+        /* Preview Panel */
+        #preview-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            max-width: 900px;
+            background: white;
+            border: 8px solid #333;
+            border-radius: 3rem;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            z-index: 100;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            padding: 3rem;
+        }
+
+        .clue-box {
+            width: 100px;
+            height: 100px;
+            border: 4px dashed #666;
+            background: white;
+            border-radius: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            color: #333;
+            box-shadow: 0 6px 0 rgba(0,0,0,0.1);
+        }
+        .clue-box img {
+            width: 85%;
+            height: 85%;
+            object-fit: contain;
+        }
+
+        /* Keyboard */
+        .keyboard {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            padding: 1rem 2rem;
+            flex: 1;
+            align-content: center;
+        }
+        .key {
+            width: calc(14% - 10px);
+            aspect-ratio: 1/1.1;
+            background: white;
+            border: 3px solid #333;
+            border-radius: 1rem;
+            box-shadow: 0 6px 0 #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.05s, box-shadow 0.05s;
+        }
+        .key:active, .key.active-touch {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 #333;
+        }
+        .key span {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #333;
+            text-transform: lowercase;
+        }
+
+        /* Animations */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        .shake { animation: shake 0.3s ease-in-out; background-color: #fca5a5 !important; }
+
+        .floating-letter {
+            position: fixed;
+            font-size: 6rem;
+            color: #f59e0b;
+            text-shadow: 3px 3px 0 #333;
+            pointer-events: none;
+            z-index: 1000;
+            animation: floatUp 0.8s ease-out forwards;
+        }
+        @keyframes floatUp {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -200px) scale(2); opacity: 0; }
+        }
+
+        .overlay-card {
+            background: white;
+            padding: 2.5rem;
+            border-radius: 2rem;
+            border: 5px solid #333;
+            box-shadow: 10px 10px 0 rgba(0,0,0,0.1);
+            width: 90%;
+            max-width: 600px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 1rem;
+            font-size: 1.2rem;
+            border: 3px solid #ccc;
+            border-radius: 1rem;
+        }
+
+        /* Winning Styles */
+        .winner-tag {
+            position: absolute;
+            top: 20px;
+            background: #fbbf24;
+            color: #333;
+            padding: 10px 30px;
+            border-radius: 50px;
+            font-size: 2rem;
+            border: 4px solid #333;
+            z-index: 10;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- HOME SCREEN -->
+    <div id="home-screen" class="screen active">
+        <h1 class="text-7xl text-white tracking-wider mb-8 text-center" style="text-shadow: 6px 6px 0 #333;">
+            SPELLING RACE!
+        </h1>
+        <button class="menu-btn font-display text-green-500" onclick="startGame()">START GAME</button>
+        <button class="menu-btn font-display text-blue-500" onclick="showScreen('edit-screen')">EDIT WORDS</button>
+        <button class="menu-btn font-display text-purple-500" onclick="showScreen('settings-screen')">SETTINGS</button>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game-screen" class="screen">
+        <div class="teacher-bar">
+            <button class="px-4 py-2 bg-red-500 rounded font-bold border-2 border-white" onclick="showScreen('home-screen')">Exit</button>
+            <div class="flex items-center gap-6">
+                <button class="px-4 py-2 bg-gray-600 rounded font-bold" onclick="prevWord()">&#9664;</button>
+                <span class="text-2xl font-display" id="word-progress">Word 1/10</span>
+                <button class="px-4 py-2 bg-gray-600 rounded font-bold" onclick="nextWord()">&#9654;</button>
+            </div>
+            <button class="px-4 py-2 bg-blue-500 rounded font-bold border-2 border-white" onclick="resetScores()">Reset Scores</button>
+        </div>
+
+        <div class="play-area">
+            <!-- Team 1 Side -->
+            <div class="team-side team1" id="team1-side">
+                <div id="t1-winner" class="winner-tag font-display left-1/2 -translate-x-1/2">WINNER!</div>
+                <div class="p-4 text-center border-b-4 border-black/10">
+                    <h2 class="text-4xl font-display text-blue-800" id="t1-name-display">Team 1</h2>
+                    <div class="flex items-center justify-center gap-4 mt-2">
+                        <button class="w-10 h-10 bg-white border-2 border-black rounded-full text-2xl flex items-center justify-center" onclick="updateScore(1, -1)">-</button>
+                        <span class="text-5xl font-display" id="t1-score">0</span>
+                        <button class="w-10 h-10 bg-white border-2 border-black rounded-full text-2xl flex items-center justify-center" onclick="updateScore(1, 1)">+</button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap justify-center gap-4 p-8 min-h-[160px]" id="t1-clues"></div>
+                <div class="keyboard" id="t1-keyboard"></div>
+            </div>
+
+            <!-- Team 2 Side -->
+            <div class="team-side team2" id="team2-side">
+                <div id="t2-winner" class="winner-tag font-display left-1/2 -translate-x-1/2">WINNER!</div>
+                <div class="p-4 text-center border-b-4 border-black/10">
+                    <h2 class="text-4xl font-display text-green-800" id="t2-name-display">Team 2</h2>
+                    <div class="flex items-center justify-center gap-4 mt-2">
+                        <button class="w-10 h-10 bg-white border-2 border-black rounded-full text-2xl flex items-center justify-center" onclick="updateScore(2, -1)">-</button>
+                        <span class="text-5xl font-display" id="t2-score">0</span>
+                        <button class="w-10 h-10 bg-white border-2 border-black rounded-full text-2xl flex items-center justify-center" onclick="updateScore(2, 1)">+</button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap justify-center gap-4 p-8 min-h-[160px]" id="t2-clues"></div>
+                <div class="keyboard" id="t2-keyboard"></div>
+            </div>
+
+            <!-- Preview Mode Overlay -->
+            <div id="preview-overlay">
+                <h3 class="text-3xl font-display mb-6 text-gray-500">Preview Word Clues</h3>
+                <div class="flex flex-wrap justify-center gap-6 mb-10" id="preview-clues-container">
+                </div>
+                <button class="px-12 py-6 bg-green-500 text-white rounded-full font-display text-4xl shadow-[0_10px_0_#166534] active:translate-y-2 active:shadow-none" onclick="startRace()">
+                    START RACE!
+                </button>
+            </div>
+
+            <!-- Next Word Central Button -->
+            <div id="next-word-overlay" class="absolute inset-0 flex items-center justify-center z-[110] hidden pointer-events-none">
+                <button class="pointer-events-auto px-12 py-6 bg-blue-500 text-white rounded-full font-display text-4xl shadow-[0_10px_0_#1e3a8a] active:translate-y-2 active:shadow-none" onclick="nextWord()">
+                    NEXT WORD
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- EDIT WORDS SCREEN -->
+    <div id="edit-screen" class="screen items-center justify-center bg-blue-100">
+        <div class="overlay-card flex flex-col gap-4">
+            <h2 class="text-4xl font-display text-center">Edit Word List</h2>
+            <textarea id="words-input"></textarea>
+            <div class="flex justify-center gap-4 mt-4">
+                <button class="px-6 py-3 bg-gray-300 rounded-xl font-bold" onclick="showScreen('home-screen')">Cancel</button>
+                <button class="px-6 py-3 bg-green-500 text-white rounded-xl font-bold" onclick="saveWords()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SETTINGS SCREEN -->
+    <div id="settings-screen" class="screen items-center justify-center bg-purple-100">
+        <div class="overlay-card flex flex-col gap-6">
+            <h2 class="text-4xl font-display text-center">Settings</h2>
+            <input type="text" id="t1-name-input" class="w-full text-2xl p-3 border-2 rounded-xl" placeholder="Team 1 Name">
+            <input type="text" id="t2-name-input" class="w-full text-2xl p-3 border-2 rounded-xl" placeholder="Team 2 Name">
+            <div class="flex justify-center gap-4">
+                <button class="px-6 py-3 bg-gray-300 rounded-xl font-bold" onclick="showScreen('home-screen')">Cancel</button>
+                <button class="px-6 py-3 bg-green-500 text-white rounded-xl font-bold" onclick="saveSettings()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Audio Manager for handling game sounds
+        const AudioManager = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            },
+            play(type) {
+                this.init();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                const now = this.ctx.currentTime;
+
+                if (type === 'correct') {
+                    // High-pitched happy "ding"
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(800, now);
+                    osc.frequency.exponentialRampToValueAtTime(1200, now + 0.1);
+                    gain.gain.setValueAtTime(0, now);
+                    gain.gain.linearRampToValueAtTime(0.2, now + 0.02);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } 
+                else if (type === 'error') {
+                    // Low-pitched "buzz/thud"
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.linearRampToValueAtTime(100, now + 0.1);
+                    gain.gain.setValueAtTime(0, now);
+                    gain.gain.linearRampToValueAtTime(0.1, now + 0.01);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                }
+                else if (type === 'win') {
+                    // Success jingle
+                    const frequencies = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                    frequencies.forEach((freq, index) => {
+                        const o = this.ctx.createOscillator();
+                        const g = this.ctx.createGain();
+                        o.connect(g);
+                        g.connect(this.ctx.destination);
+                        o.type = 'triangle';
+                        o.frequency.setValueAtTime(freq, now + (index * 0.1));
+                        g.gain.setValueAtTime(0, now + (index * 0.1));
+                        g.gain.linearRampToValueAtTime(0.15, now + (index * 0.1) + 0.02);
+                        g.gain.linearRampToValueAtTime(0, now + (index * 0.1) + 0.3);
+                        o.start(now + (index * 0.1));
+                        o.stop(now + (index * 0.1) + 0.3);
+                    });
+                }
+            }
+        };
+
+        let words = ["ant", "ball", "cat", "door", "egg", "fish", "goat", "hat", "insect", "juice"];
+        const letterImages = {
+            A: "ant.jpg", B: "ball.jpg", 
+            C: "cat.jpg", D: "dog.jpg", 
+            E: "egg.jpg", F: "fish.jpg", 
+            G: "girl.jpg", H: "hat.jpg", 
+            I: "ink.jpg", J: "juice.jpg",
+            K: "kite.jpg", L: "lion.jpg", 
+            M: "mouse.jpg", N: "nose.jpg", 
+            O: "otter.jpg", P: "pink.jpg", 
+            Q: "queen.jpg", R: "robot.jpg", 
+            S: "star.jpg", T: "turtle.jpg",
+            U: "umbrella.jpg", V: "vest.jpg", 
+            W: "watch.jpg", X: "xray.jpg", 
+            Y: "yoyo.jpg", Z: "zebra.jpg"
+        };
+
+        let currentWordIndex = 0;
+        let isRaceActive = false;
+        const state = {
+            1: { score: 0, letterIndex: 0, name: "Team 1" },
+            2: { score: 0, letterIndex: 0, name: "Team 2" }
+        };
+
+        function initGame() {
+            buildKeyboard(1, "t1-keyboard");
+            buildKeyboard(2, "t2-keyboard");
+        }
+
+        function buildKeyboard(teamId, containerId) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            "abcdefghijklmnopqrstuvwxyz".split('').forEach(letter => {
+                const btn = document.createElement('div');
+                btn.className = 'key';
+                btn.innerHTML = `<span>${letter}</span>`;
+                btn.onmousedown = (e) => { e.preventDefault(); handleGuess(teamId, letter, btn); };
+                btn.ontouchstart = (e) => { e.preventDefault(); handleGuess(teamId, letter, btn); };
+                container.appendChild(btn);
+            });
+        }
+
+        function startGame() {
+            AudioManager.init();
+            showScreen('game-screen');
+            setupPreviewMode();
+        }
+
+        function setupPreviewMode() {
+            isRaceActive = false;
+            document.getElementById('preview-overlay').style.display = 'flex';
+            document.getElementById('next-word-overlay').classList.add('hidden');
+            document.getElementById('team1-side').classList.add('disabled');
+            document.getElementById('team2-side').classList.add('disabled');
+            document.getElementById('t1-winner').style.display = 'none';
+            document.getElementById('t2-winner').style.display = 'none';
+
+            const targetWord = words[currentWordIndex].toLowerCase();
+            document.getElementById('word-progress').textContent = `Word ${currentWordIndex + 1} / ${words.length}`;
+            
+            const previewContainer = document.getElementById('preview-clues-container');
+            previewContainer.innerHTML = '';
+            
+            targetWord.split('').forEach(char => {
+                const box = document.createElement('div');
+                box.className = 'clue-box';
+                box.innerHTML = `<img src="${letterImages[char.toUpperCase()] || ''}" alt="${char}" onerror="this.parentNode.innerHTML='${char}'">`;
+                previewContainer.appendChild(box);
+            });
+
+            state[1].letterIndex = 0;
+            state[2].letterIndex = 0;
+            renderGameClues(1, targetWord);
+            renderGameClues(2, targetWord);
+        }
+
+        function renderGameClues(teamId, word) {
+            const container = document.getElementById(`t${teamId}-clues`);
+            container.innerHTML = '';
+            word.split('').forEach((char, i) => {
+                const box = document.createElement('div');
+                box.className = 'clue-box';
+                box.id = `t${teamId}-clue-${i}`;
+                box.innerHTML = `<img src="${letterImages[char.toUpperCase()] || ''}" alt="${char}">`;
+                container.appendChild(box);
+            });
+        }
+
+        function startRace() {
+            document.getElementById('preview-overlay').style.display = 'none';
+            document.getElementById('team1-side').classList.remove('disabled');
+            document.getElementById('team2-side').classList.remove('disabled');
+            isRaceActive = true;
+        }
+
+        function handleGuess(teamId, letter, btn) {
+            if(!isRaceActive) return;
+            const targetWord = words[currentWordIndex].toLowerCase();
+            const idx = state[teamId].letterIndex;
+            
+            if (letter === targetWord[idx]) {
+                // Correct choice
+                AudioManager.play('correct');
+                animateLetter(btn, letter);
+                
+                const clueBox = document.getElementById(`t${teamId}-clue-${idx}`);
+                clueBox.innerHTML = letter;
+                clueBox.style.background = teamId === 1 ? '#bfdbfe' : '#bbf7d0';
+                clueBox.style.borderStyle = 'solid';
+                
+                state[teamId].letterIndex++;
+                
+                if (state[teamId].letterIndex === targetWord.length) {
+                    endRace(teamId);
+                }
+            } else {
+                // Wrong choice
+                AudioManager.play('error');
+                btn.classList.add('shake');
+                setTimeout(() => btn.classList.remove('shake'), 300);
+            }
+        }
+
+        function animateLetter(btn, letter) {
+            const rect = btn.getBoundingClientRect();
+            const div = document.createElement('div');
+            div.className = 'floating-letter font-display';
+            div.textContent = letter;
+            div.style.left = `${rect.left + rect.width/2}px`;
+            div.style.top = `${rect.top + rect.height/2}px`;
+            document.body.appendChild(div);
+            setTimeout(() => div.remove(), 800);
+        }
+
+        function endRace(winnerId) {
+            isRaceActive = false;
+            AudioManager.play('win');
+            document.getElementById(`t${winnerId}-winner`).style.display = 'block';
+            updateScore(winnerId, 1);
+            
+            document.getElementById('team1-side').classList.add('disabled');
+            document.getElementById('team2-side').classList.add('disabled');
+            
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { x: winnerId === 1 ? 0.25 : 0.75, y: 0.5 }
+            });
+
+            document.getElementById('next-word-overlay').classList.remove('hidden');
+        }
+
+        function nextWord() {
+            if (currentWordIndex < words.length - 1) {
+                currentWordIndex++;
+            } else {
+                currentWordIndex = 0;
+            }
+            setupPreviewMode();
+        }
+
+        function prevWord() {
+            if (currentWordIndex > 0) {
+                currentWordIndex--;
+                setupPreviewMode();
+            }
+        }
+
+        function updateScore(id, val) {
+            state[id].score = Math.max(0, state[id].score + val);
+            document.getElementById(`t${id}-score`).textContent = state[id].score;
+        }
+
+        function resetScores() {
+            state[1].score = 0; state[2].score = 0;
+            document.getElementById('t1-score').textContent = '0';
+            document.getElementById('t2-score').textContent = '0';
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            if(id === 'edit-screen') document.getElementById('words-input').value = words.join(', ');
+        }
+
+        function saveWords() {
+            const val = document.getElementById('words-input').value;
+            words = val.split(/[,\n]+/).map(w => w.trim()).filter(w => w.length > 0);
+            currentWordIndex = 0;
+            showScreen('home-screen');
+        }
+
+        function saveSettings() {
+            state[1].name = document.getElementById('t1-name-input').value || "Team 1";
+            state[2].name = document.getElementById('t2-name-input').value || "Team 2";
+            document.getElementById('t1-name-display').textContent = state[1].name;
+            document.getElementById('t2-name-display').textContent = state[2].name;
+            showScreen('home-screen');
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
